@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Porcelain Panic</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root {
+    --top-inset: env(safe-area-inset-top, 0px);
+    --bottom-inset: env(safe-area-inset-bottom, 0px);
+    color-scheme: dark;
+  }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d1218;
+    color: #f3f7fa;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Minimal dark top HUD */
+  #hud {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--top-inset);
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    pointer-events: none;
+    z-index: 10;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+  .hud-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hud-right {
+    align-items: flex-end;
+  }
+  #sc, #kl {
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: -0.01em;
+  }
+  #hp {
+    width: 152px;
+    height: 11px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #hp > i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #4ee38a;
+    transition: width 0.14s ease, background-color 0.2s ease;
+  }
+
+  /* Minimal dark barrel heat gauge */
+  #heat-box {
+    width: 152px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  #heat-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #c7d6e2;
+  }
+  #heat-status.overheated {
+    color: #ff5a45;
+  }
+  #heat-track {
+    width: 100%;
+    height: 7px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  #heat-fill {
+    display: block;
+    width: 0%;
+    height: 100%;
+    background: #ffb038;
+    transition: width 0.06s linear, background-color 0.12s ease;
+  }
+
+  /* Minimal BGM toggle button */
+  #bgm-btn {
+    pointer-events: auto;
+    background: rgba(13, 18, 24, 0.65);
+    color: #eef5fa;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-weight: 700;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  #bgm-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.65);
+  }
+  #bgm-btn:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  /* Damage vignette */
+  #vig {
+    position: fixed;
+    inset: 0;
+    box-shadow: inset 0 0 120px 42px rgba(224, 32, 26, 0.85);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 8;
+  }
+
+  /* Brief subtle meme pop-up */
+  #meme-pop {
+    position: fixed;
+    left: 50%;
+    top: 17%;
+    transform: translate(-50%, -50%);
+    padding: 5px 11px;
+    border-radius: 6px;
+    background: rgba(13, 18, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e8eef4;
+    font-weight: 700;
+    font-size: 0.8rem;
+    letter-spacing: 0.03em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 11;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+
+  /* Centered dynamic crosshair */
+  #crosshair {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 9;
+  }
+  #crosshair::before,
+  #crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0.85);
+    border-radius: 2px;
+  }
+  #crosshair::before {
+    left: 50%;
+    top: 0;
+    width: 2px;
+    height: 100%;
+    transform: translateX(-50%);
+  }
+  #crosshair::after {
+    top: 50%;
+    left: 0;
+    height: 2px;
+    width: 100%;
+    transform: translateY(-50%);
+  }
+  #crosshair-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ff6247;
+    transform: translate(-50%, -50%);
+  }
+
+  /* Touch fire button on coarse pointers */
+  #fire-btn {
+    position: fixed;
+    right: 18px;
+    bottom: calc(var(--bottom-inset) + 22px);
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.9);
+    background: rgba(217, 64, 46, 0.84);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+    display: none;
+    z-index: 12;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  #fire-btn.active {
+    transform: scale(0.95);
+    background: rgba(242, 82, 58, 0.96);
+  }
+  @media (pointer: coarse) {
+    #fire-btn {
+      display: block;
+    }
+  }
+
+  /* Minimal start / game-over overlay */
+  #ov {
+    position: fixed;
+    inset: 0;
+    background: rgba(13, 18, 24, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 12px;
+    z-index: 20;
+  }
+  #ov h1 {
+    margin: 0;
+    max-width: 740px;
+    font-size: clamp(1.45rem, 4.5vw, 2.5rem);
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+  }
+  #ov p {
+    margin: 0;
+    max-width: 480px;
+    color: #b7c8d6;
+    font-size: 0.98rem;
+    line-height: 1.45;
+  }
+  #go-btn {
+    margin-top: 10px;
+    padding: 13px 28px;
+    border: 0;
+    border-radius: 8px;
+    background: #4ee38a;
+    color: #072010;
+    font-weight: 800;
+    font-size: 1.02rem;
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.15s ease;
+  }
+  #go-btn:hover {
+    filter: brightness(1.06);
+  }
+  #go-btn:active {
+    transform: scale(0.97);
+  }
+  #go-btn:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+  }
+</style>
+</head>
+<body>
+  <div id="hud">
+    <div class="hud-col">
+      <div id="sc">Score 0</div>
+      <div id="hp"><i></i></div>
+      <div id="heat-box">
+        <div id="heat-meta">
+          <span id="heat-label">Barrel 0%</span>
+          <span id="heat-status">COOL</span>
+        </div>
+        <div id="heat-track"><i id="heat-fill"></i></div>
+      </div>
+    </div>
+    <div class="hud-col hud-right">
+      <div id="kl">Kills 0</div>
+      <button id="bgm-btn" type="button" aria-label="Toggle Background Music">BGM: ON</button>
+    </div>
+  </div>
+
+  <div id="vig"></div>
+
+  <div id="meme-pop" aria-live="polite"></div>
+
+  <div id="crosshair" aria-hidden="true">
+    <div id="crosshair-dot"></div>
+  </div>
+
+  <button id="fire-btn" type="button" aria-label="Fire">FIRE</button>
+
+  <div id="ov">
+    <h1>Porcelain Panic</h1>
+    <p id="msg">Skibidi toilets and sahur drum monsters are marching down the restroom corridor. Mow them down before they breach your position.</p>
+    <p id="ctrl-hint">Move pointer to aim. Hold click, Space, or FIRE to shoot. Manage barrel heat before it locks up.</p>
+    <button id="go-btn" type="button">Defend the hall</button>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    // Cached DOM elements
+    var scoreEl = document.getElementById("sc");
+    var killsEl = document.getElementById("kl");
+    var hpFillEl = document.querySelector("#hp > i");
+    var heatLabelEl = document.getElementById("heat-label");
+    var heatStatusEl = document.getElementById("heat-status");
+    var heatFillEl = document.getElementById("heat-fill");
+    var bgmBtn = document.getElementById("bgm-btn");
+    var vigEl = document.getElementById("vig");
+    var memePopEl = document.getElementById("meme-pop");
+    var crosshairEl = document.getElementById("crosshair");
+    var fireBtn = document.getElementById("fire-btn");
+    var ovEl = document.getElementById("ov");
+    var ovTitleEl = document.querySelector("#ov h1");
+    var ovMsgEl = document.getElementById("msg");
+    var goBtn = document.getElementById("go-btn");
+
+    // Simulation & game state
+    var state = {
+      running: false,
+      score: 0,
+      kills: 0,
+      hp: 10,
+      maxHp: 10,
+      firing: false,
+      fireCooldown: 0,
+      heat: 0, // 0..100
+      overheated: false,
+      kick: 0,
+      gunKick: 0,
+      shake: 0,
+      smokeTimer: 0,
+      spawnTimer: 0,
+      keyJingleTimer: 4.5,
+      keyJingleCooldown: 0,
+      aimX: 0.5,
+      aimY: 0.5,
+      yaw: 0,
+      pitch: 0
+    };
+
+    var memeHideTimer = null;
+    function showMemePop(text, durationMs) {
+      if (!memePopEl) return;
+      memePopEl.textContent = text;
+      memePopEl.style.opacity = "1";
+      if (memeHideTimer) clearTimeout(memeHideTimer);
+      memeHideTimer = setTimeout(function () {
+        memePopEl.style.opacity = "0";
+      }, durationMs || 850);
+    }
+
+    // Safe WebGL initialization with error fallback
+    var renderer = null;
+    var scene = null;
+    var camera = null;
+    var webglAvailable = false;
+
+    function showFatalError(message) {
+      state.running = false;
+      ovEl.style.display = "flex";
+      ovTitleEl.textContent = "3D Renderer Unavailable";
+      ovMsgEl.textContent = message;
+      goBtn.style.display = "none";
+    }
+
+    function initWebGL() {
+      try {
+        if (typeof THREE === "undefined" || !THREE.WebGLRenderer) {
+          throw new Error("Three.js r128 did not load properly.");
+        }
+        var testCanvas = document.createElement("canvas");
+        var gl =
+          testCanvas.getContext("webgl2") ||
+          testCanvas.getContext("webgl") ||
+          testCanvas.getContext("experimental-webgl");
+        if (!gl) {
+          throw new Error("WebGL is unavailable in this browser or environment.");
+        }
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
+        renderer.domElement.addEventListener(
+          "webglcontextlost",
+          function (ev) {
+            ev.preventDefault();
+            showFatalError("WebGL context was lost. Please reload or restart the preview.");
+          },
+          false
+        );
+
+        document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x18262e);
+        scene.fog = new THREE.Fog(0x18262e, 22, 86);
+
+        camera = new THREE.PerspectiveCamera(
+          70,
+          Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+          0.1,
+          200
+        );
+        camera.position.set(0, 1.6, 0);
+        camera.rotation.order = "YXZ";
+        scene.add(camera);
+
+        var hemiLight = new THREE.HemisphereLight(0xd4ecff, 0x223240, 0.92);
+        scene.add(hemiLight);
+
+        var dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+        dirLight.position.set(3, 8, 4);
+        scene.add(dirLight);
+
+        webglAvailable = true;
+        return true;
+      } catch (err) {
+        showFatalError(err && err.message ? err.message : "Failed to initialize WebGL.");
+        return false;
+      }
+    }
+
+    // 1. Tiled 3D public restroom corridor with stalls, lights, sinks, and mirrors
+    function buildRestroomCorridor() {
+      var floorCv = document.createElement("canvas");
+      floorCv.width = 64;
+      floorCv.height = 64;
+      var fctx = floorCv.getContext("2d");
+      fctx.fillStyle = "#e8f0f4";
+      fctx.fillRect(0, 0, 64, 64);
+      fctx.fillStyle = "#b7cad3";
+      fctx.fillRect(0, 0, 32, 32);
+      fctx.fillRect(32, 32, 32, 32);
+
+      var floorTex = new THREE.CanvasTexture(floorCv);
+      floorTex.wrapS = THREE.RepeatWrapping;
+      floorTex.wrapT = THREE.RepeatWrapping;
+      floorTex.repeat.set(10, 70);
+      floorTex.magFilter = THREE.NearestFilter;
+
+      var floorMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 140),
+        new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.48 })
+      );
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.z = -60;
+      scene.add(floorMesh);
+
+      var wallCv = document.createElement("canvas");
+      wallCv.width = 64;
+      wallCv.height = 64;
+      var wctx = wallCv.getContext("2d");
+      wctx.fillStyle = "#cde1e6";
+      wctx.fillRect(0, 0, 64, 64);
+      wctx.strokeStyle = "#9cb2b9";
+      wctx.lineWidth = 2;
+      wctx.strokeRect(0, 0, 64, 64);
+
+      var wallTex = new THREE.CanvasTexture(wallCv);
+      wallTex.wrapS = THREE.RepeatWrapping;
+      wallTex.wrapT = THREE.RepeatWrapping;
+      wallTex.repeat.set(70, 2);
+
+      var wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.42 });
+      [-8, 8].forEach(function (wx) {
+        var wall = new THREE.Mesh(new THREE.PlaneGeometry(140, 4), wallMat);
+        wall.rotation.y = wx < 0 ? Math.PI / 2 : -Math.PI / 2;
+        wall.position.set(wx, 2, -60);
+        scene.add(wall);
+      });
+
+      var ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 140),
+        new THREE.MeshStandardMaterial({ color: 0xdce7ea, roughness: 0.7 })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, 4, -60);
+      scene.add(ceiling);
+
+      var stallMat = new THREE.MeshStandardMaterial({ color: 0x8db0b8, roughness: 0.5 });
+      var lightMat = new THREE.MeshBasicMaterial({ color: 0xfffbe6 });
+      var mirrorMat = new THREE.MeshStandardMaterial({
+        color: 0xbfe3ee,
+        metalness: 0.9,
+        roughness: 0.1,
+        emissive: 0x1a3640
+      });
+      var sinkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22 });
+      var vanityMat = new THREE.MeshStandardMaterial({ color: 0x394952, roughness: 0.55 });
+
+      function addProp(geo, mat, px, py, pz) {
+        var mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(px, py, pz);
+        scene.add(mesh);
+        return mesh;
+      }
+
+      for (var z = -6; z > -90; z -= 4.5) {
+        addProp(new THREE.BoxGeometry(1.9, 2.1, 0.06), stallMat, -7.05, 1.2, z);
+        addProp(new THREE.BoxGeometry(0.05, 2.0, 3.4), stallMat, -6.15, 1.1, z - 2.25);
+        addProp(new THREE.BoxGeometry(1.2, 0.05, 0.4), lightMat, 0, 3.97, z - 2);
+        addProp(new THREE.BoxGeometry(0.6, 0.9, 3.0), vanityMat, 7.7, 0.45, z - 2.25);
+        addProp(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 16), sinkMat, 7.65, 0.94, z - 1.6);
+        addProp(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 16), sinkMat, 7.65, 0.94, z - 2.9);
+        addProp(new THREE.BoxGeometry(0.04, 1.2, 2.6), mirrorMat, 7.97, 2.1, z - 2.25);
+      }
+    }
+
+    // 2. Detailed 3D heavy machine gun with thermal barrel glow, muzzle FX, ammo belt, and keyring
+    var gunGroup = null;
+    var barrelMat = null;
+    var shroudMat = null;
+    var chargingHandle = null;
+    var keyRingGroup = null;
+    var muzzleTip = null;
+    var muzzleFlashSprite = null;
+    var muzzleLight = null;
+
+    function buildMachineGun() {
+      gunGroup = new THREE.Group();
+
+      var darkSteel = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.85, roughness: 0.28 });
+      var gunMetal = new THREE.MeshStandardMaterial({ color: 0x353c46, metalness: 0.78, roughness: 0.34 });
+      barrelMat = new THREE.MeshStandardMaterial({
+        color: 0x454c57,
+        metalness: 0.85,
+        roughness: 0.25,
+        emissive: 0x000000
+      });
+      shroudMat = new THREE.MeshStandardMaterial({
+        color: 0x2c323b,
+        metalness: 0.8,
+        roughness: 0.32,
+        emissive: 0x000000
+      });
+      var oliveBox = new THREE.MeshStandardMaterial({ color: 0x4f5a38, metalness: 0.35, roughness: 0.62 });
+      var brassMat = new THREE.MeshStandardMaterial({ color: 0xd0a23e, metalness: 0.88, roughness: 0.24 });
+      var gripMat = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.15, roughness: 0.86 });
+
+      function addPart(geo, mat, px, py, pz, rx, ry, rz) {
+        var mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(px, py, pz);
+        if (rx || ry || rz) {
+          mesh.rotation.set(rx || 0, ry || 0, rz || 0);
+        }
+        gunGroup.add(mesh);
+        return mesh;
+      }
+
+      // Receiver, top cover, and side ribs
+      addPart(new THREE.BoxGeometry(0.15, 0.16, 0.58), darkSteel, 0, 0.02, 0.02);
+      addPart(new THREE.BoxGeometry(0.165, 0.045, 0.52), gunMetal, 0, 0.115, 0.01);
+      addPart(new THREE.BoxGeometry(0.168, 0.024, 0.42), darkSteel, 0, 0.05, 0.02);
+
+      // Top rail and front/rear iron sights
+      addPart(new THREE.BoxGeometry(0.036, 0.018, 0.44), darkSteel, 0, 0.145, 0.02);
+      addPart(new THREE.BoxGeometry(0.066, 0.042, 0.036), darkSteel, 0, 0.172, 0.22);
+      addPart(new THREE.BoxGeometry(0.016, 0.046, 0.02), darkSteel, 0, 0.156, -0.96);
+
+      // Pistol grip and trigger guard
+      addPart(new THREE.BoxGeometry(0.064, 0.17, 0.09), gripMat, 0, -0.11, 0.14, 0.32, 0, 0);
+      addPart(new THREE.BoxGeometry(0.044, 0.044, 0.09), darkSteel, 0, -0.065, 0.05);
+
+      // Charging handle
+      chargingHandle = addPart(new THREE.BoxGeometry(0.055, 0.025, 0.045), gunMetal, 0.095, 0.055, 0.12);
+      addPart(new THREE.CylinderGeometry(0.014, 0.014, 0.04, 10), darkSteel, 0.125, 0.055, 0.12, 0, 0, Math.PI / 2);
+
+      // Ventilated barrel shroud, ribs, heavy barrel, and muzzle brake
+      addPart(new THREE.CylinderGeometry(0.062, 0.062, 0.48, 14), shroudMat, 0, 0.035, -0.45, Math.PI / 2, 0, 0);
+      for (var ribZ = -0.26; ribZ > -0.66; ribZ -= 0.075) {
+        addPart(new THREE.TorusGeometry(0.064, 0.008, 8, 16), darkSteel, 0, 0.035, ribZ);
+      }
+      addPart(new THREE.CylinderGeometry(0.026, 0.03, 0.92, 12), barrelMat, 0, 0.035, -0.66, Math.PI / 2, 0, 0);
+      addPart(new THREE.CylinderGeometry(0.034, 0.032, 0.11, 12), darkSteel, 0, 0.035, -1.14, Math.PI / 2, 0, 0);
+      addPart(new THREE.BoxGeometry(0.072, 0.022, 0.025), darkSteel, 0, 0.035, -1.16);
+
+      // Bipod legs under shroud
+      addPart(new THREE.BoxGeometry(0.05, 0.035, 0.06), darkSteel, 0, -0.03, -0.58);
+      addPart(new THREE.CylinderGeometry(0.012, 0.01, 0.24, 8), darkSteel, -0.055, -0.135, -0.58, 0, 0, -0.32);
+      addPart(new THREE.CylinderGeometry(0.012, 0.01, 0.24, 8), darkSteel, 0.055, -0.135, -0.58, 0, 0, 0.32);
+
+      // Left ammo box, feed chute, and brass belt rounds
+      addPart(new THREE.BoxGeometry(0.14, 0.19, 0.2), oliveBox, -0.145, -0.065, -0.02, 0, 0, 0.12);
+      addPart(new THREE.BoxGeometry(0.148, 0.025, 0.208), darkSteel, -0.145, 0.032, -0.02, 0, 0, 0.12);
+      addPart(new THREE.BoxGeometry(0.09, 0.035, 0.12), gunMetal, -0.08, 0.075, -0.02, 0, 0, 0.22);
+      for (var bz = -0.08; bz <= 0.04; bz += 0.03) {
+        addPart(new THREE.CylinderGeometry(0.009, 0.009, 0.055, 8), brassMat, -0.06, 0.098, bz, 0, 0, Math.PI / 2);
+      }
+
+      // 5. Jiggling 3D keyring with keys attached to the gun
+      keyRingGroup = new THREE.Group();
+      keyRingGroup.position.set(0.095, -0.045, 0.04);
+      var ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 8, 16), gunMetal);
+      keyRingGroup.add(ringMesh);
+
+      var keySpecs = [
+        { x: -0.012, y: -0.032, z: 0.005, rz: 0.25, mat: brassMat, len: 0.045 },
+        { x: 0.004, y: -0.038, z: -0.004, rz: -0.12, mat: gunMetal, len: 0.054 },
+        { x: 0.018, y: -0.028, z: 0.003, rz: -0.45, mat: brassMat, len: 0.038 }
+      ];
+      keySpecs.forEach(function (k) {
+        var bow = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.003, 6, 12), k.mat);
+        bow.position.set(k.x, k.y + 0.01, k.z);
+        bow.rotation.z = k.rz;
+        keyRingGroup.add(bow);
+
+        var blade = new THREE.Mesh(new THREE.BoxGeometry(0.006, k.len, 0.003), k.mat);
+        blade.position.set(
+          k.x - Math.sin(k.rz) * (k.len * 0.45),
+          k.y - Math.cos(k.rz) * (k.len * 0.45),
+          k.z
+        );
+        blade.rotation.z = k.rz;
+        keyRingGroup.add(blade);
+      });
+      gunGroup.add(keyRingGroup);
+
+      // Muzzle tip, muzzle flash sprite, and point light
+      muzzleTip = new THREE.Object3D();
+      muzzleTip.position.set(0, 0.035, -1.22);
+      gunGroup.add(muzzleTip);
+
+      var flashCv = document.createElement("canvas");
+      flashCv.width = 64;
+      flashCv.height = 64;
+      var flCtx = flashCv.getContext("2d");
+      var grad = flCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.3, "#ffd34a");
+      grad.addColorStop(1, "rgba(255, 90, 0, 0)");
+      flCtx.fillStyle = grad;
+      flCtx.fillRect(0, 0, 64, 64);
+
+      muzzleFlashSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: new THREE.CanvasTexture(flashCv),
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      muzzleFlashSprite.visible = false;
+      muzzleTip.add(muzzleFlashSprite);
+
+      muzzleLight = new THREE.PointLight(0xffa050, 0, 14);
+      muzzleTip.add(muzzleLight);
+
+      gunGroup.position.set(0.32, -0.3, -0.7);
+      camera.add(gunGroup);
+    }
+
+    // Web Audio engine: SFX, squelch/splat, farts, keys meme, sahur cues, and Skibidi BGM loop
+    var audioCtx = null;
+    var noiseBuffer = null;
+    var masterOut = null;
+
+    var bgmEnabled = true;
+    var bgmStep = 0;
+    var bgmTimer = 0;
+    var bgmStepDur = 0.165;
+    var bgmLeadNotes = [
+      587.33, 523.25, 440.00, 392.00, 440.00, 523.25, 587.33, 659.25,
+      587.33, 523.25, 440.00, 349.23, 392.00, 440.00, 392.00, 329.63
+    ];
+    var bgmBassNotes = [
+      146.83, 0, 146.83, 196.00, 130.81, 0, 130.81, 174.61,
+      110.00, 0, 110.00, 146.83, 98.00, 0, 130.81, 146.83
+    ];
+
+    function unlockAudio() {
+      try {
+        var AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) return;
+        if (!audioCtx) {
+          audioCtx = new AudioContextCtor();
+          noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+          var samples = noiseBuffer.getChannelData(0);
+          for (var i = 0; i < samples.length; i++) {
+            samples[i] = Math.random() * 2 - 1;
+          }
+
+          masterOut = audioCtx.createGain();
+          masterOut.gain.value = 0.85;
+          masterOut.connect(audioCtx.destination);
+
+          var convolver = audioCtx.createConvolver();
+          var irLen = Math.floor(audioCtx.sampleRate * 1.15);
+          var irBuf = audioCtx.createBuffer(2, irLen, audioCtx.sampleRate);
+          for (var ch = 0; ch < 2; ch++) {
+            var chData = irBuf.getChannelData(ch);
+            for (var k = 0; k < irLen; k++) {
+              chData[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / irLen, 3.2);
+            }
+          }
+          convolver.buffer = irBuf;
+          var wetGain = audioCtx.createGain();
+          wetGain.gain.value = 0.3;
+          masterOut.connect(convolver);
+          convolver.connect(wetGain);
+          wetGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(function () {});
+        }
+      } catch (e) {}
+    }
+
+    function playNoise(dur, cutoffFreq, vol, filterType) {
+      if (!audioCtx || !masterOut || !noiseBuffer) return;
+      try {
+        var now = audioCtx.currentTime;
+        var src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        var filter = audioCtx.createBiquadFilter();
+        filter.type = filterType || "lowpass";
+        filter.frequency.setValueAtTime(cutoffFreq, now);
+        var gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(Math.max(0.001, vol), now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterOut);
+        src.start(now);
+        src.stop(now + dur + 0.01);
+      } catch (e) {}
+    }
+
+    function playTone(fStart, fEnd, dur, vol, waveType) {
+      if (!audioCtx || !masterOut) return;
+      try {
+        var now = audioCtx.currentTime;
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = waveType || "sine";
+        osc.frequency.setValueAtTime(Math.max(20, fStart), now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, fEnd), now + dur);
+        gain.gain.setValueAtTime(Math.max(0.001, vol), now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        osc.connect(gain);
+        gain.connect(masterOut);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      } catch (e) {}
+    }
+
+    // 6. Layered wet squelching/bubbly splat audio & procedural fart audio
+    function playSplatSound() {
+      playNoise(0.11, 4600, 0.42, "bandpass");
+      playNoise(0.48, 850, 0.85, "lowpass");
+      playTone(260, 48, 0.28, 0.48, "sawtooth");
+      playTone(105, 28, 0.45, 0.85, "sine");
+      playTone(390, 82, 0.19, 0.28, "triangle");
+      setTimeout(function () {
+        playTone(540, 170, 0.07, 0.22, "sine");
+      }, 65);
+      setTimeout(function () {
+        playTone(420, 130, 0.09, 0.24, "sine");
+      }, 145);
+    }
+
+    function playFartSound() {
+      if (!audioCtx || !masterOut) return;
+      try {
+        var now = audioCtx.currentTime;
+        var dur = 0.28 + Math.random() * 0.34;
+        var basePitch = 78 + Math.random() * 52;
+        var endPitch = 38 + Math.random() * 24;
+
+        var osc = audioCtx.createOscillator();
+        var lfo = audioCtx.createOscillator();
+        var lfoGain = audioCtx.createGain();
+        var filter = audioCtx.createBiquadFilter();
+        var gain = audioCtx.createGain();
+
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(basePitch, now);
+        osc.frequency.linearRampToValueAtTime(basePitch * 1.15, now + dur * 0.25);
+        osc.frequency.exponentialRampToValueAtTime(endPitch, now + dur);
+
+        lfo.type = "sine";
+        lfo.frequency.setValueAtTime(24 + Math.random() * 22, now);
+        lfoGain.gain.setValueAtTime(16 + Math.random() * 14, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(480 + Math.random() * 260, now);
+        filter.Q.setValueAtTime(4.5, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.45, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterOut);
+
+        lfo.start(now);
+        osc.start(now);
+        lfo.stop(now + dur + 0.01);
+        osc.stop(now + dur + 0.01);
+
+        playNoise(dur * 0.85, 420, 0.25, "lowpass");
+      } catch (e) {}
+    }
+
+    function maybePlayFart(chance) {
+      if (state.running && Math.random() < chance) {
+        playFartSound();
+      }
+    }
+
+    // Keys meme metallic jingle audio + jiggle kick
+    function playKeyJingleSound(showCaption) {
+      if (!audioCtx || !masterOut) return;
+      try {
+        var now = audioCtx.currentTime;
+        var count = 3 + Math.floor(Math.random() * 3);
+        for (var i = 0; i < count; i++) {
+          var t = now + i * 0.055 + Math.random() * 0.015;
+          var freq = 2400 + Math.random() * 1900;
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = i % 2 === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.84, t + 0.065);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.14, t + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
+          osc.connect(gain);
+          gain.connect(masterOut);
+          osc.start(t);
+          osc.stop(t + 0.075);
+        }
+        playNoise(0.14, 5200, 0.11, "highpass");
+        if (keyRingGroup) {
+          keyRingGroup.rotation.z = (Math.random() - 0.5) * 0.9;
+          keyRingGroup.rotation.x = (Math.random() - 0.5) * 0.7;
+        }
+        if (showCaption) {
+          showMemePop("*jingle jingle*", 850);
+        }
+      } catch (e) {}
+    }
+
+    // Tung Tung Tung Sahur wooden drum & synth cue
+    function playTungTungSahurSound(pitchScale) {
+      var scale = pitchScale || 1.0;
+      var hits = [0, 0.14, 0.28];
+      for (var i = 0; i < hits.length; i++) {
+        (function (idx, delaySec) {
+          setTimeout(function () {
+            if (!audioCtx || !masterOut || !state.running) return;
+            try {
+              var now = audioCtx.currentTime;
+              var baseF = (idx === 2 ? 152 : 178) * scale;
+
+              var drumOsc = audioCtx.createOscillator();
+              var drumGain = audioCtx.createGain();
+              drumOsc.type = "triangle";
+              drumOsc.frequency.setValueAtTime(baseF * 1.45, now);
+              drumOsc.frequency.exponentialRampToValueAtTime(baseF * 0.62, now + 0.16);
+              drumGain.gain.setValueAtTime(0.42, now);
+              drumGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+              drumOsc.connect(drumGain);
+              drumGain.connect(masterOut);
+              drumOsc.start(now);
+              drumOsc.stop(now + 0.18);
+
+              var voiceOsc = audioCtx.createOscillator();
+              var formant = audioCtx.createBiquadFilter();
+              var voiceGain = audioCtx.createGain();
+              voiceOsc.type = "sawtooth";
+              voiceOsc.frequency.setValueAtTime(baseF * 1.25, now);
+              voiceOsc.frequency.exponentialRampToValueAtTime(baseF * 0.92, now + 0.14);
+
+              formant.type = "bandpass";
+              formant.frequency.setValueAtTime(560, now);
+              formant.Q.setValueAtTime(3.2, now);
+
+              voiceGain.gain.setValueAtTime(0.24, now);
+              voiceGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+              voiceOsc.connect(formant);
+              formant.connect(voiceGain);
+              voiceGain.connect(masterOut);
+              voiceOsc.start(now);
+              voiceOsc.stop(now + 0.16);
+
+              playNoise(0.045, 2100, 0.22, "bandpass");
+            } catch (e) {}
+          }, delaySec * 1000);
+        })(i, hits[i]);
+      }
+      showMemePop("tung tung tung sahur", 1100);
+    }
+
+    // 7. Light, bouncy Web Audio Skibidi-inspired background music step
+    function playSkibidiBgmStep() {
+      if (!audioCtx || !masterOut || !bgmEnabled || !state.running) return;
+      try {
+        var now = audioCtx.currentTime;
+        var idx = bgmStep % bgmLeadNotes.length;
+        var lead = bgmLeadNotes[idx];
+        var bass = bgmBassNotes[idx];
+
+        if (lead > 0) {
+          var lOsc = audioCtx.createOscillator();
+          var lFilter = audioCtx.createBiquadFilter();
+          var lGain = audioCtx.createGain();
+          lOsc.type = idx % 4 === 3 ? "square" : "triangle";
+          lOsc.frequency.setValueAtTime(lead, now);
+          lOsc.frequency.exponentialRampToValueAtTime(lead * 1.015, now + bgmStepDur * 0.65);
+
+          lFilter.type = "lowpass";
+          lFilter.frequency.setValueAtTime(2000, now);
+
+          lGain.gain.setValueAtTime(0.0008, now);
+          lGain.gain.linearRampToValueAtTime(0.032, now + 0.015);
+          lGain.gain.exponentialRampToValueAtTime(0.0008, now + bgmStepDur * 0.85);
+
+          lOsc.connect(lFilter);
+          lFilter.connect(lGain);
+          lGain.connect(masterOut);
+          lOsc.start(now);
+          lOsc.stop(now + bgmStepDur * 0.9);
+        }
+
+        if (bass > 0) {
+          var bOsc = audioCtx.createOscillator();
+          var bGain = audioCtx.createGain();
+          bOsc.type = "sine";
+          bOsc.frequency.setValueAtTime(bass, now);
+          bOsc.frequency.exponentialRampToValueAtTime(Math.max(40, bass * 0.88), now + bgmStepDur * 0.8);
+
+          bGain.gain.setValueAtTime(0.0008, now);
+          bGain.gain.linearRampToValueAtTime(0.045, now + 0.012);
+          bGain.gain.exponentialRampToValueAtTime(0.0008, now + bgmStepDur * 0.85);
+
+          bOsc.connect(bGain);
+          bGain.connect(masterOut);
+          bOsc.start(now);
+          bOsc.stop(now + bgmStepDur * 0.9);
+        }
+
+        if (noiseBuffer && idx % 2 === 1) {
+          var hSrc = audioCtx.createBufferSource();
+          hSrc.buffer = noiseBuffer;
+          var hp = audioCtx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.setValueAtTime(5600, now);
+          var hGain = audioCtx.createGain();
+          hGain.gain.setValueAtTime(0.013, now);
+          hGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.04);
+          hSrc.connect(hp);
+          hp.connect(hGain);
+          hGain.connect(masterOut);
+          hSrc.start(now);
+          hSrc.stop(now + 0.045);
+        }
+
+        bgmStep++;
+      } catch (e) {}
+    }
+
+    function updateBgmButton() {
+      bgmBtn.textContent = bgmEnabled ? "BGM: ON" : "BGM: OFF";
+      bgmBtn.style.opacity = bgmEnabled ? "0.95" : "0.55";
+    }
+
+    // Particles, tracers, brown goo bursts, floor splatters, and screen splatters
+    var partGeo = new THREE.BoxGeometry(1, 1, 1);
+    var partMatCache = {};
+    var particles = [];
+    var fxLines = [];
+    var floorSplatters = [];
+    var brownPalette = [0x5a3a1a, 0x6b4423, 0x4a2f14, 0x7a5230, 0x3d2410];
+    var floorSplatterMat = new THREE.MeshBasicMaterial({
+      color: 0x4a2f14,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false
+    });
+
+    function getPartMat(hexColor) {
+      if (!partMatCache[hexColor]) {
+        partMatCache[hexColor] = new THREE.MeshBasicMaterial({ color: hexColor });
+      }
+      return partMatCache[hexColor];
+    }
+
+    function spawnParticle(pos, vel, life, colorHex, size, gravity) {
+      if (!scene) return;
+      var mesh = new THREE.Mesh(partGeo, getPartMat(colorHex));
+      mesh.scale.setScalar(size);
+      mesh.position.copy(pos);
+      scene.add(mesh);
+      particles.push({ mesh: mesh, vel: vel, life: life, gravity: gravity });
+    }
+
+    function spawnBurst(pos, count, colors, speed, size) {
+      for (var i = 0; i < count; i++) {
+        var vel = new THREE.Vector3(
+          (Math.random() - 0.5) * speed,
+          Math.random() * speed * 0.8,
+          (Math.random() - 0.5) * speed
+        );
+        spawnParticle(
+          pos,
+          vel,
+          0.5 + Math.random() * 0.5,
+          colors[i % colors.length],
+          size * (0.5 + Math.random()),
+          14
+        );
+      }
+    }
+
+    function spawnOneScreenSplat() {
+      var div = document.createElement("div");
+      var size = 120 + Math.random() * 180;
+      var maxX = Math.max(0, window.innerWidth - size);
+      var maxY = Math.max(0, window.innerHeight - size);
+      div.style.cssText =
+        "position:fixed;pointer-events:none;border-radius:50%;z-index:7;" +
+        "width:" + size.toFixed(0) + "px;height:" + size.toFixed(0) + "px;" +
+        "left:" + (Math.random() * maxX).toFixed(0) + "px;" +
+        "top:" + (Math.random() * maxY).toFixed(0) + "px;" +
+        "background:radial-gradient(circle,#5a3a1a 0,#4a2f14 55%,rgba(74,47,20,0) 72%);" +
+        "opacity:0.9;transition:opacity 2.4s ease 0.9s;";
+      document.body.appendChild(div);
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          div.style.opacity = "0";
+        });
+      });
+      setTimeout(function () {
+        if (div.parentNode) div.parentNode.removeChild(div);
+      }, 3600);
+    }
+
+    function triggerScreenSplats(count) {
+      for (var i = 0; i < count; i++) {
+        spawnOneScreenSplat();
+      }
+    }
+
+    function spawnGooExplosion(pos, scale) {
+      if (!scene) return;
+      for (var i = 0; i < 48; i++) {
+        var vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 12,
+          Math.random() * 9 + 1,
+          (Math.random() - 0.5) * 12
+        );
+        var sz = (0.07 + Math.random() * 0.1) * (scale > 1 ? 1.35 : 1);
+        spawnParticle(pos, vel, 1.0 + Math.random() * 1.2, brownPalette[i % brownPalette.length], sz, 14);
+      }
+      spawnBurst(pos, 8, [0x7fe0c0, 0xffffff], 8, 0.1);
+
+      for (var j = 0; j < 5; j++) {
+        var disc = new THREE.Mesh(new THREE.CircleGeometry(1, 14), floorSplatterMat);
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.set(
+          pos.x + (Math.random() - 0.5) * 2.5 * scale,
+          0.015 + j * 0.001,
+          pos.z + (Math.random() - 0.5) * 2.5 * scale
+        );
+        var discScale = (j === 0 ? 0.8 : 0.25) * (0.6 + Math.random() * 0.8) * scale;
+        disc.scale.setScalar(discScale);
+        scene.add(disc);
+        floorSplatters.push(disc);
+      }
+
+      while (floorSplatters.length > 70) {
+        var oldest = floorSplatters.shift();
+        scene.remove(oldest);
+        oldest.geometry.dispose();
+      }
+
+      if (scale > 1 || Math.random() < 0.45) {
+        triggerScreenSplats(1);
+      }
+    }
+
+    // 4. Walking 3D Skibidi Toilet monsters & 3D Tung Tung Tung Sahur monsters
+    var enemies = [];
+    var raycaster = new THREE.Raycaster();
+    raycaster.far = 120;
+
+    function spawnSahurEnemy() {
+      var scale = 1.45;
+      var hp = 12;
+      var speed = 4.6;
+
+      var root = new THREE.Group();
+      var woodMat = new THREE.MeshStandardMaterial({
+        color: 0x8b5328,
+        roughness: 0.68,
+        metalness: 0.06,
+        emissive: 0x000000
+      });
+      var darkWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x563014,
+        roughness: 0.78,
+        metalness: 0.05,
+        emissive: 0x000000
+      });
+      var bandMat = new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.7, roughness: 0.35 });
+      var eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xfff6d6 });
+      var pupilMat = new THREE.MeshBasicMaterial({ color: 0x181210 });
+      var mouthMat = new THREE.MeshBasicMaterial({ color: 0x2c070a });
+
+      function addPart(parent, geo, mat, px, py, pz, rx, ry, rz) {
+        var m = new THREE.Mesh(geo, mat);
+        m.position.set(px, py, pz);
+        if (rx || ry || rz) {
+          m.rotation.set(rx || 0, ry || 0, rz || 0);
+        }
+        parent.add(m);
+        return m;
+      }
+
+      var bodyGroup = new THREE.Group();
+      bodyGroup.position.set(0, 1.32, 0);
+      root.add(bodyGroup);
+
+      // Wooden kentongan / drum body, bands, and slit
+      addPart(bodyGroup, new THREE.CylinderGeometry(0.42, 0.46, 1.65, 14), woodMat, 0, 0, 0);
+      addPart(bodyGroup, new THREE.CylinderGeometry(0.44, 0.44, 0.08, 14), bandMat, 0, 0.72, 0);
+      addPart(bodyGroup, new THREE.CylinderGeometry(0.48, 0.48, 0.08, 14), bandMat, 0, -0.72, 0);
+      addPart(bodyGroup, new THREE.BoxGeometry(0.08, 0.95, 0.14), darkWoodMat, 0, 0.05, -0.41);
+
+      // Animated sahur face
+      addPart(bodyGroup, new THREE.SphereGeometry(0.11, 10, 10), eyeWhiteMat, -0.15, 0.34, 0.39);
+      addPart(bodyGroup, new THREE.SphereGeometry(0.11, 10, 10), eyeWhiteMat, 0.15, 0.34, 0.39);
+      var leftPupil = addPart(bodyGroup, new THREE.SphereGeometry(0.048, 8, 8), pupilMat, -0.15, 0.34, 0.48);
+      var rightPupil = addPart(bodyGroup, new THREE.SphereGeometry(0.048, 8, 8), pupilMat, 0.15, 0.34, 0.48);
+
+      addPart(bodyGroup, new THREE.BoxGeometry(0.22, 0.05, 0.06), darkWoodMat, -0.15, 0.48, 0.43, 0, 0, -0.34);
+      addPart(bodyGroup, new THREE.BoxGeometry(0.22, 0.05, 0.06), darkWoodMat, 0.15, 0.48, 0.43, 0, 0, 0.34);
+
+      var mouth = addPart(bodyGroup, new THREE.BoxGeometry(0.28, 0.18, 0.1), mouthMat, 0, 0.04, 0.41);
+
+      // Swinging wooden mallets / arms
+      var leftArm = new THREE.Group();
+      leftArm.position.set(-0.5, 0.25, 0.05);
+      addPart(leftArm, new THREE.CylinderGeometry(0.065, 0.055, 0.75, 8), darkWoodMat, 0, -0.25, 0.12, 0.4, 0, 0.25);
+      addPart(leftArm, new THREE.CylinderGeometry(0.085, 0.085, 0.22, 10), woodMat, -0.06, -0.58, 0.28, 1.1, 0, 0);
+      bodyGroup.add(leftArm);
+
+      var rightArm = new THREE.Group();
+      rightArm.position.set(0.5, 0.25, 0.05);
+      addPart(rightArm, new THREE.CylinderGeometry(0.065, 0.055, 0.75, 8), darkWoodMat, 0, -0.25, 0.12, 0.4, 0, -0.25);
+      addPart(rightArm, new THREE.CylinderGeometry(0.085, 0.085, 0.22, 10), woodMat, 0.06, -0.58, 0.28, 1.1, 0, 0);
+      bodyGroup.add(rightArm);
+
+      // Marching legs
+      var legGeo = new THREE.CylinderGeometry(0.095, 0.08, 0.56, 8);
+      var leftLeg = addPart(root, legGeo, darkWoodMat, -0.22, 0.28, 0);
+      var rightLeg = addPart(root, legGeo, darkWoodMat, 0.22, 0.28, 0);
+
+      root.scale.setScalar(scale);
+      root.position.set((Math.random() - 0.5) * 11, 0, -72);
+
+      root.userData.enemy = {
+        hp: hp,
+        speed: speed,
+        porcelainMat: woodMat,
+        skinMat: darkWoodMat,
+        flash: 0,
+        leftLeg: leftLeg,
+        rightLeg: rightLeg,
+        headGroup: bodyGroup,
+        leftArm: leftArm,
+        rightArm: rightArm,
+        mouth: mouth,
+        leftPupil: leftPupil,
+        rightPupil: rightPupil,
+        animPhase: Math.random() * 6,
+        drumBeatTimer: 0.35,
+        scale: scale,
+        type: "sahur"
+      };
+
+      scene.add(root);
+      enemies.push(root);
+      playTungTungSahurSound(1.0);
+    }
+
+    function spawnSkibidiEnemy(variantType) {
+      if (variantType === "sahur") {
+        spawnSahurEnemy();
+        return;
+      }
+
+      var scale = variantType === "big" ? 1.85 : variantType === "fast" ? 0.72 : 1.0;
+      var hp = variantType === "big" ? 18 : variantType === "fast" ? 2 : 4;
+      var speed = variantType === "big" ? 3.2 : variantType === "fast" ? 11.0 : 6.5;
+
+      var root = new THREE.Group();
+      var porcelainHex = variantType === "big" ? 0x56c8a5 : variantType === "fast" ? 0x9cf0d4 : 0x7fe0c0;
+      var porcelainMat = new THREE.MeshStandardMaterial({
+        color: porcelainHex,
+        roughness: 0.34,
+        metalness: 0.08,
+        emissive: 0x000000
+      });
+      var skinMat = new THREE.MeshStandardMaterial({
+        color: variantType === "big" ? 0xe3a882 : 0xf2c29b,
+        roughness: 0.65,
+        emissive: 0x000000
+      });
+      var darkMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
+      var eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      var pupilMat = new THREE.MeshBasicMaterial({ color: 0x121417 });
+      var mouthMat = new THREE.MeshBasicMaterial({ color: 0x3b090e });
+      var silverMat = new THREE.MeshStandardMaterial({ color: 0xc5d2d8, metalness: 0.85, roughness: 0.25 });
+
+      function addPart(parent, geo, mat, px, py, pz, rx, ry, rz) {
+        var m = new THREE.Mesh(geo, mat);
+        m.position.set(px, py, pz);
+        if (rx || ry || rz) {
+          m.rotation.set(rx || 0, ry || 0, rz || 0);
+        }
+        parent.add(m);
+        return m;
+      }
+
+      // Toilet bowl, rim, tank, and flush lever
+      addPart(root, new THREE.CylinderGeometry(0.5, 0.32, 0.6, 16), porcelainMat, 0, 0.9, 0);
+      addPart(root, new THREE.TorusGeometry(0.48, 0.075, 8, 20), porcelainMat, 0, 1.2, 0, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.84, 0.98, 0.34), porcelainMat, 0, 1.45, -0.42);
+      addPart(root, new THREE.BoxGeometry(0.9, 0.07, 0.4), porcelainMat, 0, 1.96, -0.42);
+      addPart(root, new THREE.BoxGeometry(0.14, 0.04, 0.05), silverMat, -0.46, 1.78, -0.24, 0, 0, 0.25);
+
+      // Animated head with moving pupils, eyebrows, and singing mouth
+      var headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.26, 0.04);
+      root.add(headGroup);
+
+      addPart(headGroup, new THREE.SphereGeometry(0.32, 16, 16), skinMat, 0, 0.24, 0);
+      addPart(headGroup, new THREE.SphereGeometry(0.075, 10, 10), skinMat, -0.32, 0.24, 0);
+      addPart(headGroup, new THREE.SphereGeometry(0.075, 10, 10), skinMat, 0.32, 0.24, 0);
+      addPart(headGroup, new THREE.ConeGeometry(0.055, 0.14, 8), skinMat, 0, 0.23, 0.33, Math.PI / 2.3, 0, 0);
+
+      addPart(headGroup, new THREE.SphereGeometry(0.075, 10, 10), eyeWhiteMat, -0.115, 0.29, 0.27);
+      addPart(headGroup, new THREE.SphereGeometry(0.075, 10, 10), eyeWhiteMat, 0.115, 0.29, 0.27);
+      var leftPupil = addPart(headGroup, new THREE.SphereGeometry(0.036, 8, 8), pupilMat, -0.115, 0.29, 0.335);
+      var rightPupil = addPart(headGroup, new THREE.SphereGeometry(0.036, 8, 8), pupilMat, 0.115, 0.29, 0.335);
+
+      addPart(headGroup, new THREE.BoxGeometry(0.15, 0.035, 0.04), darkMat, -0.12, 0.39, 0.31, 0, 0, -0.28);
+      addPart(headGroup, new THREE.BoxGeometry(0.15, 0.035, 0.04), darkMat, 0.12, 0.39, 0.31, 0, 0, 0.28);
+
+      var mouth = addPart(
+        headGroup,
+        new THREE.CylinderGeometry(0.11, 0.09, 0.13, 12),
+        mouthMat,
+        0,
+        0.08,
+        0.27,
+        Math.PI / 2.4,
+        0,
+        0
+      );
+
+      // Marching legs
+      var legGeo = new THREE.CylinderGeometry(0.075, 0.068, 0.56, 8);
+      var leftLeg = addPart(root, legGeo, darkMat, -0.2, 0.28, 0);
+      var rightLeg = addPart(root, legGeo, darkMat, 0.2, 0.28, 0);
+
+      root.scale.setScalar(scale);
+      root.position.set((Math.random() - 0.5) * 12, 0, -70);
+
+      root.userData.enemy = {
+        hp: hp,
+        speed: speed,
+        porcelainMat: porcelainMat,
+        skinMat: skinMat,
+        flash: 0,
+        leftLeg: leftLeg,
+        rightLeg: rightLeg,
+        headGroup: headGroup,
+        mouth: mouth,
+        leftPupil: leftPupil,
+        rightPupil: rightPupil,
+        animPhase: Math.random() * 6,
+        scale: scale,
+        type: variantType
+      };
+
+      scene.add(root);
+      enemies.push(root);
+    }
+
+    // HUD & crosshair updates
+    function updateHud() {
+      scoreEl.textContent = "Score " + state.score;
+      killsEl.textContent = "Kills " + state.kills;
+      var hpPct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
+      hpFillEl.style.width = hpPct + "%";
+      hpFillEl.style.backgroundColor = hpPct > 35 ? "#4ee38a" : "#ff5242";
+
+      var heatInt = Math.round(state.heat);
+      heatLabelEl.textContent = "Barrel " + heatInt + "%";
+      heatFillEl.style.width = Math.max(0, Math.min(100, state.heat)) + "%";
+
+      if (state.overheated) {
+        heatStatusEl.textContent = "OVERHEATED";
+        heatStatusEl.className = "overheated";
+        heatFillEl.style.backgroundColor = "#ff3b2f";
+      } else if (state.heat >= 70) {
+        heatStatusEl.textContent = "HOT";
+        heatStatusEl.className = "overheated";
+        heatFillEl.style.backgroundColor = "#ff7b29";
+      } else {
+        heatStatusEl.textContent = "COOL";
+        heatStatusEl.className = "";
+        heatFillEl.style.backgroundColor = "#ffb038";
+      }
+    }
+
+    function updateCrosshair() {
+      var scale = 1 + state.gunKick * 3.6 + (state.heat / 100) * 0.45;
+      crosshairEl.style.transform = "translate(-50%, -50%) scale(" + scale.toFixed(3) + ")";
+    }
+
+    function resetGame() {
+      enemies.forEach(function (e) { scene.remove(e); });
+      enemies = [];
+      floorSplatters.forEach(function (d) {
+        scene.remove(d);
+        d.geometry.dispose();
+      });
+      floorSplatters = [];
+      particles.forEach(function (p) { scene.remove(p.mesh); });
+      particles = [];
+      fxLines.forEach(function (fx) {
+        scene.remove(fx.line);
+        fx.line.geometry.dispose();
+        fx.line.material.dispose();
+      });
+      fxLines = [];
+
+      state.score = 0;
+      state.kills = 0;
+      state.hp = state.maxHp;
+      state.firing = false;
+      state.fireCooldown = 0;
+      state.heat = 0;
+      state.overheated = false;
+      state.kick = 0;
+      state.gunKick = 0;
+      state.shake = 0;
+      state.smokeTimer = 0;
+      state.spawnTimer = 0;
+      state.keyJingleTimer = 4.0;
+      state.keyJingleCooldown = 0;
+      bgmStep = 0;
+      bgmTimer = 0;
+      fireBtn.classList.remove("active");
+      updateHud();
+      updateCrosshair();
+    }
+
+    // Firing with barrel heat & overheat lock up to 100%, cooling down to 35%
+    function fireWeapon() {
+      if (!webglAvailable || !camera || !muzzleTip) return;
+      if (state.overheated) {
+        playTone(135, 95, 0.06, 0.14, "square");
+        return;
+      }
+
+      var spread = 0.01 + (state.heat / 100) * 0.018;
+      var dir = new THREE.Vector3(
+        (Math.random() - 0.5) * spread,
+        (Math.random() - 0.5) * spread,
+        -1
+      ).applyQuaternion(camera.quaternion).normalize();
+
+      raycaster.set(camera.position, dir);
+      var hit = raycaster.intersectObjects(enemies, true)[0];
+
+      var muzzleWorld = new THREE.Vector3();
+      muzzleTip.getWorldPosition(muzzleWorld);
+      var endPoint = hit
+        ? hit.point.clone()
+        : camera.position.clone().add(dir.clone().multiplyScalar(80));
+
+      var tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleWorld, endPoint]);
+      var tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 1 });
+      var tracerLine = new THREE.Line(tracerGeo, tracerMat);
+      scene.add(tracerLine);
+      fxLines.push({ line: tracerLine, life: 0.06, maxLife: 0.06 });
+
+      muzzleFlashSprite.visible = true;
+      muzzleFlashSprite.scale.setScalar(0.55 + Math.random() * 0.45);
+      muzzleFlashSprite.material.rotation = Math.random() * Math.PI * 2;
+      muzzleLight.intensity = 5.2;
+
+      state.heat = Math.min(100, state.heat + 3.2);
+      if (state.heat >= 100) {
+        state.heat = 100;
+        state.overheated = true;
+        state.firing = false;
+        fireBtn.classList.remove("active");
+        playTone(440, 120, 0.24, 0.35, "sawtooth");
+        playNoise(0.28, 2200, 0.35, "bandpass");
+      }
+
+      state.kick += 0.011;
+      state.gunKick = Math.min(0.16, state.gunKick + 0.06);
+      state.shake = Math.min(0.055, state.shake + 0.013);
+      updateHud();
+
+      playNoise(0.05, 7000, 0.35, "lowpass");
+      playNoise(0.16, 1100, 0.55, "lowpass");
+      playTone(150 + Math.random() * 30, 38, 0.14, 0.7, "sawtooth");
+      playTone(70, 28, 0.16, 0.8, "sine");
+
+      state.keyJingleCooldown = Math.max(0, state.keyJingleCooldown - 0.075);
+      if (state.keyJingleCooldown <= 0 && Math.random() < 0.045) {
+        state.keyJingleCooldown = 3.2;
+        playKeyJingleSound(true);
+      }
+
+      var casingPos = muzzleWorld.clone();
+      casingPos.y -= 0.1;
+      var casingVel = new THREE.Vector3(
+        2.0 + Math.random(),
+        2.0 + Math.random() * 2.0,
+        Math.random()
+      ).applyQuaternion(camera.quaternion);
+      spawnParticle(casingPos, casingVel, 0.9, 0xe0b040, 0.035, 16);
+
+      if (hit) {
+        var obj = hit.object;
+        while (obj && (!obj.userData || !obj.userData.enemy)) {
+          obj = obj.parent;
+        }
+        if (!obj) return;
+        var ed = obj.userData.enemy;
+
+        ed.hp--;
+        ed.flash = 0.06;
+        ed.porcelainMat.emissive.setHex(0xffffff);
+        ed.skinMat.emissive.setHex(0xff9977);
+        obj.position.z -= 0.3;
+
+        spawnBurst(hit.point, 7, [0x6b4423, 0x5a3a1a, 0xffd34a], 5, 0.06);
+        playTone(520, 190, 0.05, 0.2, "square");
+        playNoise(0.05, 1800, 0.25, "lowpass");
+        maybePlayFart(0.12);
+
+        if (ed.hp <= 0) {
+          var burstPos = obj.position.clone();
+          burstPos.y += 1.0;
+          spawnGooExplosion(burstPos, ed.scale);
+          if (ed.type === "sahur") {
+            playTungTungSahurSound(0.76);
+            playSplatSound();
+          } else {
+            playSplatSound();
+            maybePlayFart(0.32);
+          }
+
+          state.shake = 0.12;
+          state.kills++;
+          state.score += ed.type === "sahur" ? 150 : ed.type === "big" ? 100 : ed.type === "fast" ? 20 : 10;
+
+          scene.remove(obj);
+          var idx = enemies.indexOf(obj);
+          if (idx !== -1) enemies.splice(idx, 1);
+          updateHud();
+        } else if (ed.type === "sahur" && Math.random() < 0.45) {
+          playTungTungSahurSound(1.12);
+        }
+      }
+    }
+
+    function triggerGameOver() {
+      state.running = false;
+      state.firing = false;
+      fireBtn.classList.remove("active");
+      ovTitleEl.textContent = "you just shat on the floor congratulations, maybe the purpose of life is to shat all along";
+      ovMsgEl.textContent = "Final score: " + state.score + " with " + state.kills + " kills.";
+      goBtn.textContent = "Defend again";
+      ovEl.style.display = "flex";
+    }
+
+    // Main loop
+    var clock = new THREE.Clock();
+
+    function loop() {
+      if (!webglAvailable || !renderer || !scene || !camera) return;
+
+      var dt = Math.min(0.05, clock.getDelta());
+
+      var targetYaw = -(state.aimX - 0.5) * 1.5;
+      var targetPitch = -(state.aimY - 0.5) * 0.5;
+      var aimLerp = Math.min(1, dt * 10);
+      state.yaw += (targetYaw - state.yaw) * aimLerp;
+      state.pitch += (targetPitch - state.pitch) * aimLerp;
+
+      if (state.running) {
+        if (bgmEnabled) {
+          bgmTimer -= dt;
+          if (bgmTimer <= 0) {
+            playSkibidiBgmStep();
+            bgmTimer = bgmStepDur;
+          }
+        } else {
+          bgmTimer = 0;
+        }
+
+        state.fireCooldown -= dt;
+        if (state.firing && !state.overheated && state.fireCooldown <= 0) {
+          fireWeapon();
+          state.fireCooldown = 0.075;
+        }
+
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          var roll = Math.random();
+          var vType = "norm";
+          if (state.kills >= 2 && roll < 0.16) {
+            vType = "sahur";
+          } else if (state.kills > 8 && roll < 0.28) {
+            vType = "big";
+          } else if (state.kills > 3 && roll < 0.52) {
+            vType = "fast";
+          }
+          spawnSkibidiEnemy(vType);
+          state.spawnTimer = Math.max(0.35, 1.5 - state.kills * 0.02);
+        }
+
+        state.keyJingleTimer -= dt;
+        if (state.keyJingleTimer <= 0) {
+          state.keyJingleTimer = 5.5 + Math.random() * 5.0;
+          if (Math.random() < 0.65) {
+            playKeyJingleSound(true);
+          }
+        }
+
+        for (var i = enemies.length - 1; i >= 0; i--) {
+          var enemyGroup = enemies[i];
+          var ed = enemyGroup.userData.enemy;
+
+          enemyGroup.position.z += ed.speed * dt;
+          ed.animPhase += dt * ed.speed * 1.65;
+
+          if (ed.type === "sahur") {
+            enemyGroup.rotation.z = Math.sin(ed.animPhase * 0.85) * 0.11;
+            enemyGroup.position.y = Math.abs(Math.sin(ed.animPhase * 0.85)) * 0.15;
+            ed.leftLeg.rotation.x = Math.sin(ed.animPhase * 0.85) * 0.55;
+            ed.rightLeg.rotation.x = -Math.sin(ed.animPhase * 0.85) * 0.55;
+            ed.headGroup.rotation.z = Math.sin(ed.animPhase * 1.2) * 0.16;
+            if (ed.leftArm && ed.rightArm) {
+              ed.leftArm.rotation.x = Math.sin(ed.animPhase * 2.1) * 0.65;
+              ed.rightArm.rotation.x = -Math.sin(ed.animPhase * 2.1) * 0.65;
+            }
+            var yellScale = 0.85 + Math.abs(Math.sin(ed.animPhase * 2.1)) * 0.55;
+            ed.mouth.scale.set(yellScale, yellScale, 1);
+
+            ed.drumBeatTimer -= dt;
+            if (ed.drumBeatTimer <= 0) {
+              ed.drumBeatTimer = 2.6 + Math.random() * 1.4;
+              if (enemyGroup.position.z > -55 && enemyGroup.position.z < -8) {
+                playTungTungSahurSound(0.95);
+              }
+            }
+          } else {
+            enemyGroup.rotation.z = Math.sin(ed.animPhase) * 0.08;
+            enemyGroup.position.y = Math.abs(Math.sin(ed.animPhase)) * 0.12;
+            ed.leftLeg.rotation.x = Math.sin(ed.animPhase) * 0.62;
+            ed.rightLeg.rotation.x = -Math.sin(ed.animPhase) * 0.62;
+
+            ed.headGroup.rotation.z = Math.sin(ed.animPhase * 1.3) * 0.14;
+            ed.headGroup.rotation.y = Math.cos(ed.animPhase * 0.85) * 0.16;
+            var singPulse = 0.78 + Math.abs(Math.sin(ed.animPhase * 2.4)) * 0.65;
+            ed.mouth.scale.set(singPulse, 1, singPulse);
+            ed.leftPupil.position.x = -0.115 + Math.sin(ed.animPhase * 1.1) * 0.02;
+            ed.rightPupil.position.x = 0.115 + Math.sin(ed.animPhase * 1.1) * 0.02;
+          }
+
+          if (ed.flash > 0) {
+            ed.flash -= dt;
+            if (ed.flash <= 0) {
+              ed.porcelainMat.emissive.setHex(0x000000);
+              ed.skinMat.emissive.setHex(0x000000);
+            }
+          }
+
+          if (enemyGroup.position.z > -2.5) {
+            var breachPos = enemyGroup.position.clone().add(new THREE.Vector3(0, 1, 0));
+            spawnGooExplosion(breachPos, 1.4);
+            triggerScreenSplats(3);
+            playSplatSound();
+            maybePlayFart(0.45);
+
+            scene.remove(enemyGroup);
+            enemies.splice(i, 1);
+
+            state.hp--;
+            state.shake = 0.13;
+            vigEl.style.opacity = "0.9";
+            setTimeout(function () {
+              vigEl.style.opacity = "0";
+            }, 140);
+            updateHud();
+
+            if (state.hp <= 0) {
+              triggerGameOver();
+              break;
+            }
+          }
+        }
+      }
+
+      // Cool barrel & unlock overheat lock at 35%
+      var prevHeatInt = Math.round(state.heat);
+      var coolRate = state.overheated ? 26 : 22;
+      state.heat = Math.max(0, state.heat - coolRate * dt);
+      if (state.overheated && state.heat <= 35) {
+        state.overheated = false;
+        playTone(320, 560, 0.12, 0.22, "triangle");
+        playNoise(0.14, 1500, 0.12, "bandpass");
+      }
+      if (Math.round(state.heat) !== prevHeatInt || (state.overheated && state.heat <= 35)) {
+        updateHud();
+      }
+
+      // Rising steam / heat particles when barrel gets hot
+      if (state.heat >= 55 && muzzleTip) {
+        state.smokeTimer -= dt;
+        var interval = Math.max(0.03, 0.16 - ((state.heat - 55) / 45) * 0.12);
+        if (state.smokeTimer <= 0) {
+          state.smokeTimer = interval;
+          var smokePos = new THREE.Vector3();
+          muzzleTip.getWorldPosition(smokePos);
+          smokePos.z += 0.25 + Math.random() * 0.5;
+          var smokeVel = new THREE.Vector3(
+            (Math.random() - 0.5) * 0.45,
+            1.1 + Math.random() * 1.1,
+            (Math.random() - 0.5) * 0.45
+          );
+          var smokeShade = state.overheated ? 0x6b6b6b : 0x9aa6b0;
+          spawnParticle(
+            smokePos,
+            smokeVel,
+            0.55 + Math.random() * 0.35,
+            smokeShade,
+            0.045 + Math.random() * 0.03,
+            -0.6
+          );
+        }
+      }
+
+      // Decay recoil & camera shake
+      state.kick *= Math.pow(0.001, dt);
+      state.gunKick *= Math.pow(0.0005, dt);
+      state.shake *= Math.pow(0.003, dt);
+      updateCrosshair();
+
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch + state.kick;
+      camera.position.set(
+        (Math.random() - 0.5) * state.shake,
+        1.6 + (Math.random() - 0.5) * state.shake,
+        (Math.random() - 0.5) * state.shake
+      );
+
+      gunGroup.position.set(0.32, -0.3 + state.gunKick * 0.15, -0.7 + state.gunKick);
+      gunGroup.rotation.x = state.gunKick * 0.9;
+      if (chargingHandle) {
+        chargingHandle.position.z = 0.12 + state.gunKick * 0.45;
+      }
+      if (keyRingGroup) {
+        var restSwing = Math.sin(clock.elapsedTime * 7.5) * 0.05;
+        keyRingGroup.rotation.z += (restSwing - keyRingGroup.rotation.z) * Math.min(1, dt * 10);
+        keyRingGroup.rotation.x += (state.gunKick * 2.2 - keyRingGroup.rotation.x) * Math.min(1, dt * 12);
+      }
+
+      // Barrel thermal glow
+      var heatNorm = state.heat / 100;
+      var glowCurve = Math.pow(heatNorm, 1.35);
+      barrelMat.emissive.setRGB(glowCurve * 0.95, glowCurve * 0.22, glowCurve * 0.02);
+      shroudMat.emissive.setRGB(glowCurve * 0.45, glowCurve * 0.08, 0.0);
+
+      if (muzzleFlashSprite.visible && (!(state.firing && state.running) || state.overheated)) {
+        muzzleFlashSprite.visible = false;
+      } else if (muzzleFlashSprite.visible && Math.random() < 0.4) {
+        muzzleFlashSprite.visible = false;
+      }
+      muzzleLight.intensity *= 0.5;
+
+      // Update tracers
+      for (var j = fxLines.length - 1; j >= 0; j--) {
+        var fx = fxLines[j];
+        fx.life -= dt;
+        fx.line.material.opacity = Math.max(0, fx.life / fx.maxLife);
+        if (fx.life <= 0) {
+          scene.remove(fx.line);
+          fx.line.geometry.dispose();
+          fx.line.material.dispose();
+          fxLines.splice(j, 1);
+        }
+      }
+
+      // Update particles
+      for (var k = particles.length - 1; k >= 0; k--) {
+        var p = particles[k];
+        p.life -= dt;
+        p.vel.y -= p.gravity * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += dt * 8;
+        p.mesh.rotation.y += dt * 6;
+        if (p.mesh.position.y < 0.03) {
+          p.mesh.position.y = 0.03;
+          p.vel.multiplyScalar(0.42);
+          p.vel.y = Math.abs(p.vel.y) * 0.3;
+        }
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.geometry.dispose();
+          particles.splice(k, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+
+    // Input & UI listeners
+    window.addEventListener("pointermove", function (e) {
+      if (e.target && e.target.id === "fire-btn") return;
+      state.aimX = Math.max(0, Math.min(1, e.clientX / Math.max(1, window.innerWidth)));
+      state.aimY = Math.max(0, Math.min(1, e.clientY / Math.max(1, window.innerHeight)));
+    });
+
+    window.addEventListener("pointerdown", function (e) {
+      unlockAudio();
+      if (e.target && e.target.id !== "fire-btn") {
+        state.aimX = Math.max(0, Math.min(1, e.clientX / Math.max(1, window.innerWidth)));
+        state.aimY = Math.max(0, Math.min(1, e.clientY / Math.max(1, window.innerHeight)));
+      }
+      if (e.pointerType === "mouse" && state.running && e.target && e.target.tagName !== "BUTTON") {
+        state.firing = true;
+      }
+    });
+
+    window.addEventListener("pointerup", function (e) {
+      if (e.pointerType === "mouse") {
+        state.firing = false;
+      }
+    });
+
+    fireBtn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      unlockAudio();
+      if (state.running && !state.overheated) {
+        state.firing = true;
+        fireBtn.classList.add("active");
+      }
+    });
+
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (evName) {
+      fireBtn.addEventListener(evName, function () {
+        state.firing = false;
+        fireBtn.classList.remove("active");
+      });
+    });
+
+    window.addEventListener("keydown", function (e) {
+      if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        unlockAudio();
+        if (state.running && !state.overheated) {
+          state.firing = true;
+        }
+      }
+    });
+
+    window.addEventListener("keyup", function (e) {
+      if (e.key === " " || e.code === "Space") {
+        state.firing = false;
+      }
+    });
+
+    bgmBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      unlockAudio();
+      bgmEnabled = !bgmEnabled;
+      if (bgmEnabled) {
+        bgmTimer = 0;
+      }
+      updateBgmButton();
+    });
+
+    goBtn.addEventListener("click", function () {
+      unlockAudio();
+      resetGame();
+      state.running = true;
+      ovEl.style.display = "none";
+    });
+
+    window.addEventListener("resize", function () {
+      if (!renderer || !camera) return;
+      var w = Math.max(1, window.innerWidth);
+      var h = Math.max(1, window.innerHeight);
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    });
+
+    // Safe boot
+    if (initWebGL()) {
+      buildRestroomCorridor();
+      buildMachineGun();
+      updateBgmButton();
+      updateHud();
+      updateCrosshair();
+      requestAnimationFrame(loop);
+    }
+  })();
+  </script>
+</body>
+</html>
